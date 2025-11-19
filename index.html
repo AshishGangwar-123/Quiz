@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Quiz Generator — Fixed</title>
+  <style>
+    body{
+      font-family:Arial,Helvetica,sans-serif;background:#f4f6fb;margin:0;padding:20px}
+    .container{
+      box-shadow: 0 0 15px 8px gray;
+      border: #2563eb solid 5px;
+      background-color: #7c98f5;
+      max-width:760px;margin:12px auto;padding:18px;border-radius:10px;
+    h2{margin:0 0 12px;
+    color:orange;
+    text-shadow: 2px 2px gray;
+    }
+    label{display:block;margin-top:10px;font-size:14px;color:#333}
+    input[type=text], textarea{width:95%;padding:8px;margin-top:6px;border:1px solid #d9e2ef;border-radius:6px}
+    .controls{margin-top:12px}
+    button{padding:9px 14px;border-radius:8px;border:none;background:#2563eb;color:#fff;cursor:pointer;font-weight:600}
+    button.secondary{background:#eef2ff;color:#2563eb;margin-left:8px}
+    .question-box{border:1px solid #e6eef8;background:#fbfdff;padding:12px;border-radius:8px;margin-top:12px}
+    .small{font-size:13px;color:#e8e9ec;margin-top:10px}
+    #quizPreview{margin-top:14px;padding:10px;background:#fff;border-radius:8px;border:1px solid #eef2ff;display:none}
+    a.link{display:inline-block;padding:8px 12px;background:#f1f5f9;border-radius:8px;text-decoration:none;color:#2563eb}
+ img{
+  border-radius: 50%;
+  border:1.5px solid white;
+  height: 10vh;
+ }
+ .quizTitle{
+  font-weight: 600;
+  color: white;
+ }
+}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div><img src="logo.jpg" alt=""></div>
+    <h2>WDC [Web Development Club] Quiz Generator</h2>
+
+    <label class="quizTitle" for="quizTitle">Quiz Title</label>
+    <input id="quizTitle" type="text" placeholder="Enter quiz title">
+
+    <div id="questions" aria-live="polite"></div>
+
+    <div class="controls">
+      <button id="addBtn">+ Add Question</button>
+      <button id="genBtn" class="secondary">Generate Quiz Link</button>
+    </div>
+
+    <div id="quizPreview"></div>
+    <p class="small">Tip: Copy the generated link and share with students. The link opens the quiz in a new tab where they can attempt and see score.</p>
+  </div>
+
+  <script>
+  (function(){
+    // DOM elements
+    const addBtn = document.getElementById('addBtn');
+    const genBtn = document.getElementById('genBtn');
+    const questionsWrap = document.getElementById('questions');
+    const preview = document.getElementById('quizPreview');
+    const quizTitleEl = document.getElementById('quizTitle');
+
+    let qCount = 0;
+
+    // Safe helper to create one question box
+    function createQuestionBox(index){
+      const div = document.createElement('div');
+      div.className = 'question-box';
+      div.dataset.index = index;
+
+      div.innerHTML = `
+        <label><strong>Question ${index}</strong></label>
+        <textarea class="qText" rows="2" placeholder="Type the question here"></textarea>
+
+        <label>Option A</label>
+        <input type="text" class="opt optA" placeholder="Option A">
+
+        <label>Option B</label>
+        <input type="text" class="opt optB" placeholder="Option B">
+
+        <label>Option C</label>
+        <input type="text" class="opt optC" placeholder="Option C">
+
+        <label>Option D</label>
+        <input type="text" class="opt optD" placeholder="Option D">
+
+        <label>Correct option</label>
+        <select class="correct">
+          <option value="0">A</option>
+          <option value="1">B</option>
+          <option value="2">C</option>
+          <option value="3">D</option>
+        </select>
+
+        <div style="margin-top:8px">
+          <button class="removeBtn" type="button" style="background:#f97316">Remove</button>
+        </div>
+      `;
+
+      // remove handler (delegated listeners also possible)
+      div.querySelector('.removeBtn').addEventListener('click', function(){
+        questionsWrap.removeChild(div);
+        // re-number remaining questions
+        renumberQuestions();
+      });
+
+      return div;
+    }
+
+    function renumberQuestions(){
+      const boxes = questionsWrap.querySelectorAll('.question-box');
+      let i = 1;
+      boxes.forEach(b=>{
+        b.querySelector('label strong').textContent = `Question ${i}`;
+        i++;
+      });
+      qCount = boxes.length;
+    }
+
+    // Add question
+    function addQuestion(){
+      qCount++;
+      const box = createQuestionBox(qCount);
+      questionsWrap.appendChild(box);
+      // focus the question textarea
+      box.querySelector('.qText').focus();
+    }
+
+    // Generate quiz link (same approach: create blob URL)
+    function generateQuiz(){
+      try{
+        const title = (quizTitleEl.value || 'Untitled Quiz').trim();
+        const qBoxes = questionsWrap.querySelectorAll('.question-box');
+        if(qBoxes.length === 0){ alert('Please add at least one question'); return; }
+
+        const quizData = [];
+        for(let i=0;i<qBoxes.length;i++){
+          const box = qBoxes[i];
+          const qText = box.querySelector('.qText').value.trim();
+          const opts = [
+            box.querySelector('.optA').value.trim(),
+            box.querySelector('.optB').value.trim(),
+            box.querySelector('.optC').value.trim(),
+            box.querySelector('.optD').value.trim()
+          ];
+          const corr = parseInt(box.querySelector('.correct').value, 10);
+
+          if(!qText){ alert('Please fill question #' + (i+1)); return; }
+          if(opts.some(o => o === '')){ alert('Please fill all options for question #' + (i+1)); return; }
+
+          quizData.push({ question: qText, options: opts, correct: corr });
+        }
+
+        // Build the quiz page (string safely)
+        const quizPage = buildQuizPage(title, quizData);
+        const blob = new Blob([quizPage], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+
+        preview.style.display = 'block';
+        preview.innerHTML = `<a class="link" href="${url}" target="_blank" rel="noopener">Open quiz link</a>
+                             <div class="small" style="margin-top:8px">This link works locally in your browser. Save it if you want to re-open.</div>`;
+      } catch(err){
+        console.error('Generate error:', err);
+        alert('Error while generating quiz (see console).');
+      }
+    }
+
+    // Build quiz page HTML. We escape text to avoid breaking the generated page.
+    function escapeHtml(s){
+      return (s+'').replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; });
+    }
+
+    function buildQuizPage(title, data){
+      const safeTitle = escapeHtml(title);
+      const json = JSON.stringify(data.map(d => ({
+        question: escapeHtml(d.question),
+        options: d.options.map(escapeHtml),
+        correct: d.correct
+      })));
+
+      return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${safeTitle}</title>
+<style>
+  body{font-family:Arial;padding:18px;background:#f8fafc
+  color:white;}
+  .card{max-width:760px;margin:0 auto;background:#7c98f5;padding:18px;border-radius:10px;box-shadow: 0 0 15px 8px gray;
+      border: #2563eb solid 5px;
+      background-color: #7c98f5;}
+  h2{margin-top:0}
+  .q{margin-bottom:14px}
+  button{padding:10px 14px;border-radius:8px;border:none;background:#2563eb;color:#fff;cursor:pointer}
+  .result{margin-top:14px;padding:10px;background:#f1f5f9;border-radius:8px}
+  label{display:block;margin-bottom:6px}
+  H1{
+  color:white;
+   text-shadow: 2px 2px gray;
+  }
+  img{
+  border-radius: 50%;
+  border:1.5px solid white;
+  height: 10vh;
+  width:10vh;
+ }
+</style>
+</head>
+<body>
+<div class="card">
+  <div><img src="logo.jpg" alt=""></div>
+    
+  <h1>WDC [Web Development Club] Quiz</h1>
+  <h2>${safeTitle}</h2>
+  <div id="quiz"></div>
+  
+  <button id="submitBtn">Submit</button>
+  <div id="result" class="result" style="display:none"></div>
+</div>
+
+<script>
+  (function(){
+    const quizData = ${json};
+    const container = document.getElementById('quiz');
+
+    function decodeHtml(s){ return s.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,\"'\"); }
+    quizData.forEach((q, idx)=>{
+      const div = document.createElement('div'); div.className = 'q';
+      const qP = document.createElement('p'); qP.innerHTML = '<strong>Q'+(idx+1)+'.</strong> ' + decodeHtml(q.question);
+      div.appendChild(qP);
+      q.options.forEach((opt, j)=>{
+        const id = 'q'+idx+'_opt'+j;
+        const label = document.createElement('label');
+        label.innerHTML = '<input type="radio" name="q'+idx+'" value="'+j+'" id="'+id+'"> ' + decodeHtml(opt);
+        div.appendChild(label);
+      });
+      container.appendChild(div);
+    });
+
+    document.getElementById('submitBtn').addEventListener('click', function(){
+      let score = 0;
+      for(let i=0;i<quizData.length;i++){
+        const sel = document.querySelector('input[name=\"q'+i+'\"]:checked');
+        const val = sel ? parseInt(sel.value,10) : -1;
+        if(val === quizData[i].correct) score++;
+        // disable inputs
+        const inputs = document.getElementsByName('q'+i);
+        inputs.forEach(inp => inp.disabled = true);
+        // mark correct
+        const correctInput = document.querySelector('input[name=\"q'+i+'\"][value=\"'+quizData[i].correct+'\"]');
+        if(correctInput) correctInput.parentElement.style.fontWeight = '700';
+        if(val !== quizData[i].correct && sel) sel.parentElement.style.textDecoration = 'line-through';
+      }
+      const res = document.getElementById('result');
+      res.style.display = 'block';
+      res.innerHTML = 'You scored <strong>' + score + '</strong> out of <strong>' + quizData.length + '</strong>';
+    });
+  })();
+<\/script>
+</body>
+</html>`;
+    }
+
+    // Attach listeners after DOM ready
+    addBtn.addEventListener('click', function(e){
+      e.preventDefault();
+      addQuestion();
+    });
+    genBtn.addEventListener('click', function(e){
+      e.preventDefault();
+      generateQuiz();
+    });
+
+    // add initial question to help user
+    addQuestion();
+
+    // expose for console debugging if needed
+    window._quizDebug = { addQuestion, generateQuiz };
+  })();
+  </script>
+</body>
+</html>
